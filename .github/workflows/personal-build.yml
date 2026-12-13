@@ -20,7 +20,11 @@ jobs:
         with:
           go-version: '~1.27.5'
       - run: go vet ./backend/webdav/...
-      - run: go test -count=1 ./backend/webdav/...
+      # Like rclone's quicktest: no test servers here, so skip the
+      # integration tests that need one
+      - run: go test -count=1 -v -skip TestIntegration ./backend/webdav/...
+        env:
+          RCLONE_CONFIG: /notfound
 
   build:
     needs: test
