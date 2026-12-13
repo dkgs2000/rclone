@@ -1,0 +1,57 @@
+# Builds this branch (an rclone release plus our webdav range upload
+# commit) for personal use. Not part of the upstream PR.
+name: personal build
+
+on:
+  push:
+    branches:
+      - 'v*-range-upload'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '~1.27.5'
+      - run: go vet ./backend/webdav/...
+      - run: go test -count=1 ./backend/webdav/...
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target:
+          - windows/amd64
+          - windows/arm64
+          - linux/amd64
+          - linux/arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '~1.27.5'
+      - name: Build
+        id: build
+        env:
+          CGO_ENABLED: '0'
+          TARGET: ${{ matrix.target }}
+        run: |
+          export GOOS="${TARGET%/*}" GOARCH="${TARGET#*/}"
+          version="$(cat VERSION)-range-upload"
+          ext=""; [ "$GOOS" = windows ] && ext=".exe"
+          go build -trimpath -tags cmount \
+            -ldflags "-s -X github.com/rclone/rclone/fs.Version=$version" \
+            -o "dist/rclone$ext" .
+          echo "name=rclone-$version-$GOOS-$GOARCH" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.build.outputs.name }}
+          path: dist/
+          if-no-files-found: error
